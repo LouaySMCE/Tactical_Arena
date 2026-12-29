@@ -142,32 +142,155 @@ impl Game {
     pub fn free(&self, p: Pos) -> bool {
         p.valid() && self.tiles[p.y as usize][p.x as usize].passable() && self.occupant(p).is_none()
     }
+    // exo 2 1)
+    /// Vrai si l'unité peut être jouée ce tour
     pub fn eligible(&self, unit: &Unit) -> bool {
-        // TODO Exercice 2 : appartenance, vie et repos.
-        let _ = unit;
-        false
+        unit.team == self.turn && unit.alive() && self.last[self.turn.index()] != Some(unit.id)
     }
     // Exercice 2 : BFS borné ; les unités vivantes et obstacles bloquent le chemin.
+    /// Cases où l'unité peut aller ce tour (BFS limité à son déplacement).
+    /// En diagonale, les deux cases sur le côté doivent aussi être libres.
     pub fn reachable(&self, unit: &Unit) -> Vec<Pos> {
-        // TODO Exercice 2 : BFS borné à 8 voisins ; contrôler les deux cases latérales en diagonale.
-        let _ = unit;
-        Vec::new()
+        let mut result = Vec::new();
+        let mut visited = HashSet::new();
+        let mut queue = VecDeque::new();
+        visited.insert(unit.pos);
+        queue.push_back((unit.pos, 0));
+
+        while let Some((pos, steps)) = queue.pop_front() {
+            // L'unité a utilisé tout son déplacement.
+            if steps == unit.stats.movement {
+                continue;
+            }
+            for next in pos.neighbors() {
+                if visited.contains(&next) || !self.free_for_move(unit, next) {
+                    continue;
+                }
+                // En diagonale, on vérifie les deux cases sur le côté.
+                if next.x != pos.x && next.y != pos.y {
+                    let side1 = Pos::new(next.x, pos.y);
+                    let side2 = Pos::new(pos.x, next.y);
+                    if !self.free_for_move(unit, side1) || !self.free_for_move(unit, side2) {
+                        continue;
+                    }
+                }
+                visited.insert(next);
+                queue.push_back((next, steps + 1));
+                result.push(next);
+            }
+        }
+        result
+    }
+    /// Case libre pour l'unité qui se déplace.
+    /// Sa case de départ compte comme libre, puisqu'elle la quitte.
+    fn free_for_move(&self, unit: &Unit, pos: Pos) -> bool {
+        pos == unit.pos || self.free(pos)
     }
     /// Assaut : portée Chebyshev 2, bloqué par les rochers sur le segment.
+    /// Assaut : vrai si aucun rocher ne touche le segment entre le centre
+    /// de la case de départ et le centre de la cible (coins compris).
     pub fn charge_clear(&self, from: Pos, target: Pos) -> bool {
-        // TODO Exercice 2 : contrôler les cases intermédiaires, y compris les coins.
-        let _ = (from, target);
-        false
+        // Coordonnées doublées pour rester en entiers :
+        // la case (x, y) devient le carré [2x, 2x+2] et son centre (2x+1, 2y+1).
+        let ax = 2 * from.x as i32 + 1;
+        let ay = 2 * from.y as i32 + 1;
+        let bx = 2 * target.x as i32 + 1;
+        let by = 2 * target.y as i32 + 1;
+
+        // On ne regarde que les cases du rectangle englobant.
+        let (min_x, max_x) = (from.x.min(target.x), from.x.max(target.x));
+        let (min_y, max_y) = (from.y.min(target.y), from.y.max(target.y));
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                if self.tiles[y as usize][x as usize] == Tile::Rock
+                    && segment_touches_cell(ax, ay, bx, by, x as i32, y as i32)
+                {
+                    return false;
+                }
+            }
+        }
+        true
     }
     // Exercice 2 : les effets sont vérifiés depuis la destination éventuelle, sans muter le jeu.
+    /// Effets possibles si l'unité se trouvait sur `pos` (sans rien modifier).
+    /// Les distances sont calculées depuis `pos` (portée de Chebyshev).
     pub fn effects_at(&self, u: &Unit, pos: Pos) -> Vec<Effect> {
-        // TODO Exercice 2 : attaques et capacités depuis pos, sans mutation ; utiliser charge_clear.
-        let _ = (u, pos);
-        Vec::new()
+        let mut effects = Vec::new();
+        let range = u16::from(u.stats.range);
+
+        for target in &self.units {
+            // On ne vise que les ennemis vivants.
+            if !target.alive() || target.team == u.team {
+                continue;
+            }
+            let distance = pos.distance(target.pos);
+
+            // Attaque normale.
+            if distance <= range {
+                effects.push(Effect::Attack { target: target.id });
+            }
+            // Capacités spéciales, une seule fois par partie.
+            if !u.special_used {
+                match u.kind {
+                    Kind::Archer => {
+                        if distance <= range {
+                            effects.push(Effect::Volley { target: target.id });
+                        }
+                    }
+                    Kind::Cavalry => {
+                        if distance <= 2 && self.charge_clear(pos, target.pos) {
+                            effects.push(Effect::Charge { target: target.id });
+                        }
+                    }
+                    Kind::Soldier => {}
+                }
+            }
+        }
+        // La garde du soldat n'a pas de cible.
+        if u.kind == Kind::Soldier && !u.special_used {
+            effects.push(Effect::Guard);
+        }
+        effects
     }
+    /// Toutes les actions légales du camp courant.
+    /// C'est la seule source de coups pour la GUI et pour l'IA.
     pub fn legal_actions(&self) -> Vec<Action> {
-        // TODO Exercice 2 : combiner destination et effet, plus Pass.
-        Vec::new()
+        let mut actions = Vec::new();
+        // Partie finie : plus aucun coup.
+        if self.outcome != Outcome::Playing {
+            return actions;
+        }
+        for u in &self.units {
+            if !self.eligible(u) {
+                continue;
+            }
+            // Effet sans se déplacer.
+            for effect in self.effects_at(u, u.pos) {
+                actions.push(Action::Activate {
+                    unit: u.id,
+                    to: None,
+                    effect,
+                });
+            }
+            // Déplacement seul, puis déplacement + effet.
+            for dest in self.reachable(u) {
+                actions.push(Action::Activate {
+                    unit: u.id,
+                    to: Some(dest),
+                    effect: Effect::Wait,
+                });
+                for effect in self.effects_at(u, dest) {
+                    actions.push(Action::Activate {
+                        unit: u.id,
+                        to: Some(dest),
+                        effect,
+                    });
+                }
+            }
+        }
+        // Passer son tour est toujours possible.
+        actions.push(Action::Pass);
+        actions
     }
     pub fn winner(&self) -> Option<Team> {
         // TODO Exercice 3 : convertir Outcome en Option.
@@ -193,4 +316,31 @@ impl Game {
         next.apply_legal(action, false);
         next
     }
+}
+
+/// Vrai si le segment (a, b) touche le carré de la case (cx, cy),
+/// bords et coins compris (coordonnées doublées).
+fn segment_touches_cell(ax: i32, ay: i32, bx: i32, by: i32, cx: i32, cy: i32) -> bool {
+    let (left, right) = (2 * cx, 2 * cx + 2);
+    let (top, bottom) = (2 * cy, 2 * cy + 2);
+
+    // 1) Le segment doit passer dans la zone du carré, en x et en y.
+    if ax.max(bx) < left || ax.min(bx) > right || ay.max(by) < top || ay.min(by) > bottom {
+        return false;
+    }
+
+    // 2) Les 4 coins ne doivent pas être tous du même côté de la droite.
+    let corners = [(left, top), (right, top), (left, bottom), (right, bottom)];
+    let mut has_positive = false;
+    let mut has_negative = false;
+    for (px, py) in corners {
+        let cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+        if cross >= 0 {
+            has_positive = true;
+        }
+        if cross <= 0 {
+            has_negative = true;
+        }
+    }
+    has_positive && has_negative
 }
