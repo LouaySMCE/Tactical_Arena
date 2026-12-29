@@ -292,21 +292,125 @@ impl Game {
         actions.push(Action::Pass);
         actions
     }
+    /// Le camp gagnant ou `None` si la partie continue ou finit en nul
     pub fn winner(&self) -> Option<Team> {
-        // TODO Exercice 3 : convertir Outcome en Option.
-        None
+        match self.outcome {
+            Outcome::Won(team) => Some(team),
+            _ => None,
+        }
     }
+    /// Joue une action après l'avoir validée
+    /// En cas d'erreur, l'état du jeu reste strictement identique
     pub fn apply_action(&mut self, action: Action) -> Result<(), GameError> {
-        // TODO Exercice 3 : validation atomique avant mutation.
-        let _ = action;
-        Err(GameError::Incomplete)
+        // Partie finie : aucun coup accepté
+        if self.outcome != Outcome::Playing {
+            return Err(GameError::Finished);
+        }
+        // On valide avant de modifier quoi que ce soit
+        if !self.legal_actions().contains(&action) {
+            return Err(GameError::IllegalAction);
+        }
+        self.apply_legal(action, true);
+        Ok(())
     }
     // Exercice 3 : une seule transition de tour. record=false évite le coût du journal dans l'IA.
+    /// Applique une action déjà validée : déplacement, effet, puis fin du tour.
+    /// `record = false` pour les simulations de l'IA (pas de journal).
     pub(crate) fn apply_legal(&mut self, action: Action, record: bool) {
-        // TODO Exercice 3 : mouvement puis effet, repos, victoire/nul, tour.
-        // Ne pas produire de journal quand record=false (simulation IA).
-        let _ = (action, record);
+        let team = self.turn;
+
+        match action {
+            Action::Pass => {
+                // Passer efface le repos du camp.
+                self.last[team.index()] = None;
+                if record {
+                    self.log
+                        .push(format!("{} passent leur tour.", team.label()));
+                }
+            }
+            Action::Activate { unit, to, effect } => {
+                // L'identifiant est aussi la position dans le vecteur (voir Game::new).
+                let i = unit as usize;
+
+                // 1) Déplacement éventuel.
+                if let Some(dest) = to {
+                    self.units[i].pos = dest;
+                }
+
+                // 2) Effet. On copie l'attaque (un simple u8) avant de toucher
+                // à la cible : on ne garde jamais deux emprunts sur le vecteur.
+                let attack = self.units[i].stats.attack;
+                match effect {
+                    Effect::Wait => {}
+                    Effect::Guard => {
+                        self.units[i].shield = true;
+                        self.units[i].special_used = true;
+                    }
+                    Effect::Attack { target } => self.hit(target, attack),
+                    Effect::Volley { target } | Effect::Charge { target } => {
+                        self.hit(target, attack + 1);
+                        self.units[i].special_used = true;
+                    }
+                }
+
+                // L'unité jouée se repose au prochain tour de son camp.
+                self.last[team.index()] = Some(unit);
+
+                if record {
+                    let moved = match to {
+                        Some(dest) => format!(" se déplace en ({}, {})", dest.x, dest.y),
+                        None => String::new(),
+                    };
+                    let done = match effect {
+                        Effect::Wait => String::new(),
+                        Effect::Guard => " active sa garde".to_string(),
+                        Effect::Attack { target } => format!(" attaque l'unité {target}"),
+                        Effect::Volley { target } => {
+                            format!(" lance une volée sur l'unité {target}")
+                        }
+                        Effect::Charge { target } => format!(" charge l'unité {target}"),
+                    };
+                    self.log
+                        .push(format!("{} : unité {unit}{moved}{done}.", team.label()));
+                }
+            }
+        }
+
+        // 3) Fin du tour : victoire d'abord, puis limite de tours, puis camp suivant.
+        self.ply += 1;
+        let mut enemies_alive = false;
+        for u in &self.units {
+            if u.team != team && u.alive() {
+                enemies_alive = true;
+            }
+        }
+        if !enemies_alive {
+            self.outcome = Outcome::Won(team);
+            if record {
+                self.log.push(format!("Victoire des {} !", team.label()));
+            }
+        } else if self.ply >= MAX_TURNS {
+            self.outcome = Outcome::Draw;
+            if record {
+                self.log
+                    .push("Match nul : limite de tours atteinte.".to_string());
+            }
+        }
+        self.turn = team.other();
     }
+
+    /// Inflige des dégâts à une unité. La garde absorbe 1 dégât, une seule fois.
+    fn hit(&mut self, target: u8, damage: u8) {
+        let j = target as usize;
+        let mut damage = damage;
+        if self.units[j].shield {
+            damage = damage.saturating_sub(1);
+            self.units[j].shield = false;
+        }
+        // Soustraction saturante : les PV ne descendent jamais sous 0.
+        self.units[j].hp = self.units[j].hp.saturating_sub(damage);
+    }
+
     /// Simulation sans historique : l'action doit provenir de legal_actions.
     pub(crate) fn simulated(&self, action: Action) -> Self {
         let mut next = Self {
