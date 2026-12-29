@@ -2,11 +2,11 @@ use crate::model::*;
 use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
 use std::collections::{HashSet, VecDeque};
 
-// Exercice 1
+// Exo 1
 /// Vrai si toutes les cases praticables sont reliées entre elles
-/// (déplacements haut / bas / gauche / droite).
+/// (déplacements haut / bas / gauche / droite)
 pub fn connected(tiles: &[[Tile; SIZE]; SIZE]) -> bool {
-    // On compte les cases praticables et on en choisit une comme départ.
+    // On compte les cases praticables et on en choisit une comme départ
     let mut total = 0;
     let mut start = None;
     for y in 0..SIZE {
@@ -19,19 +19,19 @@ pub fn connected(tiles: &[[Tile; SIZE]; SIZE]) -> bool {
             }
         }
     }
-    // Aucune case praticable : rien à relier.
+    // Aucune case praticable : rien à relier
     let start = match start {
         Some(pos) => pos,
         None => return true,
     };
 
-    // BFS : une file pour les cases à traiter, un ensemble pour ne pas repasser dessus.
+    // BFS : une file pour les cases à traiter, un ensemble pour ne pas repasser dessus
     let mut visited = HashSet::new();
     let mut queue = VecDeque::new();
     visited.insert(start);
     queue.push_back(start);
     while let Some((x, y)) = queue.pop_front() {
-        // Les quatre voisins, en restant dans la grille.
+        // Les quatre voisins, en restant dans la grille
         let mut voisins = Vec::new();
         if x > 0 {
             voisins.push((x - 1, y));
@@ -53,16 +53,16 @@ pub fn connected(tiles: &[[Tile; SIZE]; SIZE]) -> bool {
             }
         }
     }
-    // Connexe si on a atteint toutes les cases praticables.
+    // Connexe si on a atteint toutes les cases praticables
     visited.len() == total
 }
 /// Génère une carte reproductible depuis une graine : 4 rochers et 4 forêts,
-/// le reste en herbe. On recommence tant que la carte n'est pas connexe.
+/// le reste en herbe. On recommence tant que la carte n'est pas connexe
 pub fn generate_map(seed: u32) -> [[Tile; SIZE]; SIZE] {
     let mut rng = StdRng::seed_from_u64(u64::from(seed));
     loop {
         let mut tiles = [[Tile::Grass; SIZE]; SIZE];
-        // Toutes les cases, puis on mélange.
+        // Toutes les cases, puis on mélange
         let mut cells = Vec::new();
         for y in 0..SIZE {
             for x in 0..SIZE {
@@ -70,14 +70,14 @@ pub fn generate_map(seed: u32) -> [[Tile; SIZE]; SIZE] {
             }
         }
         cells.shuffle(&mut rng);
-        // Les 4 premières en rochers, les 4 suivantes en forêts.
+        // Les 4 premières en rochers, les 4 suivantes en forêts
         for &(x, y) in &cells[0..4] {
             tiles[y][x] = Tile::Rock;
         }
         for &(x, y) in &cells[4..8] {
             tiles[y][x] = Tile::Forest;
         }
-        // On garde la carte seulement si tout reste relié.
+        // On garde la carte seulement si tout reste relié
         if connected(&tiles) {
             return tiles;
         }
@@ -147,9 +147,9 @@ impl Game {
     pub fn eligible(&self, unit: &Unit) -> bool {
         unit.team == self.turn && unit.alive() && self.last[self.turn.index()] != Some(unit.id)
     }
-    // Exercice 2 : BFS borné ; les unités vivantes et obstacles bloquent le chemin.
-    /// Cases où l'unité peut aller ce tour (BFS limité à son déplacement).
-    /// En diagonale, les deux cases sur le côté doivent aussi être libres.
+    // Exo 2 : BFS borné ; les unités vivantes et obstacles bloquent le chemin
+    /// Cases où l'unité peut aller ce tour (BFS limité à son déplacement)
+    /// En diagonale, les deux cases sur le côté doivent aussi être libres
     pub fn reachable(&self, unit: &Unit) -> Vec<Pos> {
         let mut result = Vec::new();
         let mut visited = HashSet::new();
@@ -181,14 +181,14 @@ impl Game {
         }
         result
     }
-    /// Case libre pour l'unité qui se déplace.
-    /// Sa case de départ compte comme libre, puisqu'elle la quitte.
+    /// Case libre pour l'unité qui se déplace
+    /// Sa case de départ compte comme libre, puisqu'elle la quitte
     fn free_for_move(&self, unit: &Unit, pos: Pos) -> bool {
         pos == unit.pos || self.free(pos)
     }
-    /// Assaut : portée Chebyshev 2, bloqué par les rochers sur le segment.
+    /// Assaut : portée Chebyshev 2, bloqué par les rochers sur le segment
     /// Assaut : vrai si aucun rocher ne touche le segment entre le centre
-    /// de la case de départ et le centre de la cible (coins compris).
+    /// de la case de départ et le centre de la cible (coins compris)
     pub fn charge_clear(&self, from: Pos, target: Pos) -> bool {
         // Coordonnées doublées pour rester en entiers :
         // la case (x, y) devient le carré [2x, 2x+2] et son centre (2x+1, 2y+1).
@@ -211,25 +211,25 @@ impl Game {
         }
         true
     }
-    // Exercice 2 : les effets sont vérifiés depuis la destination éventuelle, sans muter le jeu.
-    /// Effets possibles si l'unité se trouvait sur `pos` (sans rien modifier).
-    /// Les distances sont calculées depuis `pos` (portée de Chebyshev).
+    // Exo 2 : les effets sont vérifiés depuis la destination éventuelle, sans muter le jeu
+    /// Effets possibles si l'unité se trouvait sur `pos` (sans rien modifier)
+    /// Les distances sont calculées depuis `pos` (portée de Chebyshev)
     pub fn effects_at(&self, u: &Unit, pos: Pos) -> Vec<Effect> {
         let mut effects = Vec::new();
         let range = u16::from(u.stats.range);
 
         for target in &self.units {
-            // On ne vise que les ennemis vivants.
+            //On ne vise que les ennemis vivants
             if !target.alive() || target.team == u.team {
                 continue;
             }
             let distance = pos.distance(target.pos);
 
-            // Attaque normale.
+            //Attaque normale
             if distance <= range {
                 effects.push(Effect::Attack { target: target.id });
             }
-            // Capacités spéciales, une seule fois par partie.
+            //Capacités spéciales, une seule fois par partie
             if !u.special_used {
                 match u.kind {
                     Kind::Archer => {
@@ -246,7 +246,7 @@ impl Game {
                 }
             }
         }
-        // La garde du soldat n'a pas de cible.
+        // La garde du soldat n'a pas de cible
         if u.kind == Kind::Soldier && !u.special_used {
             effects.push(Effect::Guard);
         }
@@ -264,7 +264,7 @@ impl Game {
             if !self.eligible(u) {
                 continue;
             }
-            // Effet sans se déplacer.
+            //Effet sans se déplacer
             for effect in self.effects_at(u, u.pos) {
                 actions.push(Action::Activate {
                     unit: u.id,
@@ -272,7 +272,7 @@ impl Game {
                     effect,
                 });
             }
-            // Déplacement seul, puis déplacement + effet.
+            //Déplacement seul, puis déplacement + effet
             for dest in self.reachable(u) {
                 actions.push(Action::Activate {
                     unit: u.id,
@@ -288,11 +288,11 @@ impl Game {
                 }
             }
         }
-        // Passer son tour est toujours possible.
+        //Passer son tour est toujours possible
         actions.push(Action::Pass);
         actions
     }
-    /// Le camp gagnant ou `None` si la partie continue ou finit en nul
+    /// Exo 3 , Le camp gagnant ou `None` si la partie continue ou finit en nul
     pub fn winner(&self) -> Option<Team> {
         match self.outcome {
             Outcome::Won(team) => Some(team),
@@ -302,26 +302,26 @@ impl Game {
     /// Joue une action après l'avoir validée
     /// En cas d'erreur, l'état du jeu reste strictement identique
     pub fn apply_action(&mut self, action: Action) -> Result<(), GameError> {
-        // Partie finie : aucun coup accepté
+        //Partie finie -> aucun coup accepté
         if self.outcome != Outcome::Playing {
             return Err(GameError::Finished);
         }
-        // On valide avant de modifier quoi que ce soit
+        //On valide avant de modifier quoi que ce soit
         if !self.legal_actions().contains(&action) {
             return Err(GameError::IllegalAction);
         }
         self.apply_legal(action, true);
         Ok(())
     }
-    // Exercice 3 : une seule transition de tour. record=false évite le coût du journal dans l'IA.
-    /// Applique une action déjà validée : déplacement, effet, puis fin du tour.
-    /// `record = false` pour les simulations de l'IA (pas de journal).
+    // Exo 3 : une seule transition de tour. record=false évite le coût du journal dans l'IA.
+    ///Applique une action déjà validée : déplacement, effet, puis fin du tour
+    ///`record = false` pour les simulations de l'IA (pas de journal)
     pub(crate) fn apply_legal(&mut self, action: Action, record: bool) {
         let team = self.turn;
 
         match action {
             Action::Pass => {
-                // Passer efface le repos du camp.
+                //Passer efface le repos du camp.
                 self.last[team.index()] = None;
                 if record {
                     self.log
@@ -329,16 +329,16 @@ impl Game {
                 }
             }
             Action::Activate { unit, to, effect } => {
-                // L'identifiant est aussi la position dans le vecteur (voir Game::new).
+                //L'identifiant est aussi la position dans le vecteur (voir Game::new)
                 let i = unit as usize;
 
-                // 1) Déplacement éventuel.
+                //1)Déplacement éventuel
                 if let Some(dest) = to {
                     self.units[i].pos = dest;
                 }
 
-                // 2) Effet. On copie l'attaque (un simple u8) avant de toucher
-                // à la cible : on ne garde jamais deux emprunts sur le vecteur.
+                //2)Effet. On copie l'attaque (un simple u8) avant de toucher
+                // à la cible : on ne garde jamais deux emprunts sur le vecteur
                 let attack = self.units[i].stats.attack;
                 match effect {
                     Effect::Wait => {}
@@ -353,7 +353,7 @@ impl Game {
                     }
                 }
 
-                // L'unité jouée se repose au prochain tour de son camp.
+                //L'unité jouée se repose au prochain tour de son camp
                 self.last[team.index()] = Some(unit);
 
                 if record {
@@ -376,7 +376,7 @@ impl Game {
             }
         }
 
-        // 3) Fin du tour : victoire d'abord, puis limite de tours, puis camp suivant.
+        //3) Fin du tour-> victoire d'abord, puis limite de tours, puis camp suivant
         self.ply += 1;
         let mut enemies_alive = false;
         for u in &self.units {
@@ -399,7 +399,7 @@ impl Game {
         self.turn = team.other();
     }
 
-    /// Inflige des dégâts à une unité. La garde absorbe 1 dégât, une seule fois.
+    ///Inflige des dégâts à une unité.La garde absorbe 1 dégât, une seule fois
     fn hit(&mut self, target: u8, damage: u8) {
         let j = target as usize;
         let mut damage = damage;
@@ -407,11 +407,11 @@ impl Game {
             damage = damage.saturating_sub(1);
             self.units[j].shield = false;
         }
-        // Soustraction saturante : les PV ne descendent jamais sous 0.
+        //Soustraction saturante -> les PV ne descendent jamais sous 0.
         self.units[j].hp = self.units[j].hp.saturating_sub(damage);
     }
 
-    /// Simulation sans historique : l'action doit provenir de legal_actions.
+    ///Simulation sans historique : l'action doit provenir de legal_actions
     pub(crate) fn simulated(&self, action: Action) -> Self {
         let mut next = Self {
             log: Vec::new(),
@@ -422,18 +422,18 @@ impl Game {
     }
 }
 
-/// Vrai si le segment (a, b) touche le carré de la case (cx, cy),
-/// bords et coins compris (coordonnées doublées).
+///Vrai si le segment (a, b) touche le carré de la case (cx, cy)
+///bords et coins compris (coordonnées doublées)
 fn segment_touches_cell(ax: i32, ay: i32, bx: i32, by: i32, cx: i32, cy: i32) -> bool {
     let (left, right) = (2 * cx, 2 * cx + 2);
     let (top, bottom) = (2 * cy, 2 * cy + 2);
 
-    // 1) Le segment doit passer dans la zone du carré, en x et en y.
+    // 1)Le segment doit passer dans la zone du carré, en x et en y
     if ax.max(bx) < left || ax.min(bx) > right || ay.max(by) < top || ay.min(by) > bottom {
         return false;
     }
 
-    // 2) Les 4 coins ne doivent pas être tous du même côté de la droite.
+    // 2)Les 4 coins ne doivent pas être tous du même côté de la droite
     let corners = [(left, top), (right, top), (left, bottom), (right, bottom)];
     let mut has_positive = false;
     let mut has_negative = false;
