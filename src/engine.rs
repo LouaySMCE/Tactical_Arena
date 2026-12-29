@@ -399,15 +399,15 @@ impl Game {
         self.turn = team.other();
     }
 
-    ///Inflige des dégâts à une unité.La garde absorbe 1 dégât, une seule fois
-    fn hit(&mut self, target: u8, damage: u8) {
+    /// Inflige des dégâts à une unité
+    // La garde absorbe 1 dégât, une seule fois
+    fn hit(&mut self, target: u8, mut damage: u8) {
         let j = target as usize;
-        let mut damage = damage;
         if self.units[j].shield {
             damage = damage.saturating_sub(1);
             self.units[j].shield = false;
         }
-        //Soustraction saturante -> les PV ne descendent jamais sous 0.
+        // Soustraction saturante, les PV ne descendent jamais sous 0
         self.units[j].hp = self.units[j].hp.saturating_sub(damage);
     }
 
