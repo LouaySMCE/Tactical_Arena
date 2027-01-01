@@ -194,52 +194,77 @@ pub fn alpha_beta_with(
     }
     best
 }
+// Exo 4 : recherche à la racine
+/// Score d'un coup de la racine, avec une fenêtre complète et indépendante.
 pub fn score_action(game: &Game, action: Action, depth: u8) -> i32 {
-    // TODO Exercice 4 : simuler puis appeler alpha_beta à profondeur - 1.
-    let _ = (game, action, depth);
-    0
+    let next = game.simulated(action);
+    alpha_beta(&next, depth - 1, game.turn, i32::MIN, i32::MAX)
 }
+/// Garde le score maximal ; à égalité, la dernière action dans l'ordre initial.
 fn select(actions: Vec<Action>, scores: Vec<i32>) -> Option<Action> {
-    // TODO Exercice 4 : départage déterministe par dernier maximum.
-    let _ = (actions, scores);
-    None
+    // max_by_key renvoie justement le dernier maximum rencontré.
+    actions
+        .into_iter()
+        .zip(scores)
+        .max_by_key(|&(_, score)| score)
+        .map(|(action, _)| action)
 }
-/// TODO Exercice 4 : évaluer toutes les branches racine à depth, sans limite de nœuds.
+/// Évalue toutes les branches de la racine à la profondeur demandée.
 /// Même résultat exact dans les deux modes, départage déterministe.
 pub fn search_report(game: &Game, depth: u8, parallel: bool) -> SearchReport {
-    let _ = (game, depth, parallel);
+    let actions = game.legal_actions();
+    // Partie finie ou profondeur nulle : aucune recherche à faire.
+    if actions.is_empty() || depth == 0 {
+        return SearchReport {
+            action: None,
+            completed_depth: 0,
+        };
+    }
+    // Les branches sont indépendantes : aucun état mutable partagé entre threads.
+    let scores: Vec<i32> = if parallel {
+        actions
+            .par_iter()
+            .map(|&action| score_action(game, action, depth))
+            .collect()
+    } else {
+        actions
+            .iter()
+            .map(|&action| score_action(game, action, depth))
+            .collect()
+    };
     SearchReport {
-        action: None,
-        completed_depth: 0,
+        action: select(actions, scores),
+        completed_depth: depth,
     }
 }
 impl Strategy for SequentialStrategy {
     fn analyze(&mut self, game: &Game) -> SearchReport {
-        // TODO Exercice 4 : recherche séquentielle
-        let _ = game;
-        SearchReport {
-            action: None,
-            completed_depth: 0,
-        }
+        search_report(game, self.depth, false)
     }
 }
 impl Strategy for ParallelStrategy {
     fn analyze(&mut self, game: &Game) -> SearchReport {
-        // TODO Exercice 4 : recherche parallèle à la racine
-        let _ = game;
-        SearchReport {
-            action: None,
-            completed_depth: 0,
-        }
+        search_report(game, self.depth, true)
     }
 }
+/// Générique : accepte une stratégie concrète ou un `dyn Strategy`.
 pub fn decide<S: Strategy + ?Sized>(strategy: &mut S, game: &Game) -> Option<Action> {
-    // TODO Exercice 4 : appel via borne de trait.
-    let _ = (strategy, game);
-    None
+    strategy.choose_action(game)
 }
+/// Stratégie du camp courant, ou `None` si c'est un humain.
 pub fn strategy(game: &Game) -> Option<Box<dyn Strategy>> {
-    // TODO Exercice 4 : sélectionner le contrôleur du camp courant, son mode et sa profondeur.
-    let _ = game;
-    None
+    match game.controllers[game.turn.index()] {
+        Controller::Human => None,
+        Controller::Ai {
+            difficulty,
+            parallel,
+        } => {
+            let depth = difficulty.depth();
+            if parallel {
+                Some(Box::new(ParallelStrategy { depth }))
+            } else {
+                Some(Box::new(SequentialStrategy { depth }))
+            }
+        }
+    }
 }
