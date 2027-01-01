@@ -6,7 +6,11 @@ use tactical_arena::{ai::*, model::*};
 /// Joue une partie complète -> l'évaluation complète contre le matériel seul,
 /// à la même profondeur. Renvoie le résultat final.
 fn play(seed: u32, full_team: Team, depth: u8) -> Outcome {
-    let mut game = Game::new(seed, [People::Romans, People::Romans], [Controller::Human; 2]);
+    let mut game = Game::new(
+        seed,
+        [People::Romans, People::Romans],
+        [Controller::Human; 2],
+    );
     while game.outcome == Outcome::Playing {
         let evaluation: Evaluation = if game.turn == full_team {
             evaluate
@@ -23,7 +27,13 @@ fn main() {
     let names = ["matériel seul", "complète"];
     let evaluations: [Evaluation; 2] = [evaluate_material, evaluate];
     let games: Vec<Game> = (0..4)
-        .map(|seed| Game::new(seed, [People::Romans, People::Romans], [Controller::Human; 2]))
+        .map(|seed| {
+            Game::new(
+                seed,
+                [People::Romans, People::Romans],
+                [Controller::Human; 2],
+            )
+        })
         .collect();
 
     // 1)Coût d'une évaluation de feuille

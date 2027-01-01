@@ -9,9 +9,9 @@ pub fn connected(tiles: &[[Tile; SIZE]; SIZE]) -> bool {
     // On compte les cases praticables et on en choisit une comme départ
     let mut total = 0;
     let mut start = None;
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            if tiles[y][x].passable() {
+    for (y, row) in tiles.iter().enumerate() {
+        for (x, tile) in row.iter().enumerate() {
+            if tile.passable() {
                 total += 1;
                 if start.is_none() {
                     start = Some((x, y));
@@ -88,8 +88,6 @@ impl Game {
         let tiles = generate_map(seed);
         let mut units = Vec::new();
         let mut spawn_rng = StdRng::seed_from_u64(u64::from(seed) ^ 0xA7E9_513C_6B82_D40F);
-        // exercice 1 : remplacer cette disposition provisoire par un tirage
-        // global sans remise sur toutes les cases praticables, avec spawn_rng.
         // Toutes les cases praticables, mélangées avec la graine de la partie.
         let mut positions = Vec::new();
         for y in 0..SIZE as u8 {
@@ -101,7 +99,6 @@ impl Game {
             }
         }
         positions.shuffle(&mut spawn_rng);
-        let _ = &mut spawn_rng;
         for team in [Team::Blue, Team::Red] {
             for (i, &kind) in Kind::ALL.iter().enumerate() {
                 let stats = peoples[team.index()].stats(kind);
@@ -186,7 +183,6 @@ impl Game {
     fn free_for_move(&self, unit: &Unit, pos: Pos) -> bool {
         pos == unit.pos || self.free(pos)
     }
-    /// Assaut : portée Chebyshev 2, bloqué par les rochers sur le segment
     /// Assaut : vrai si aucun rocher ne touche le segment entre le centre
     /// de la case de départ et le centre de la cible (coins compris)
     pub fn charge_clear(&self, from: Pos, target: Pos) -> bool {

@@ -25,11 +25,19 @@ fn legal_move_with_blocked_charge_is_refused() {
     let mut game = board(&[(4, 0, 0), (6, 4, 0), (0, 7, 7), (7, 7, 6)]);
     game.tiles[0][3] = Tile::Rock;
     let dest = Some(Pos::new(2, 0));
-    let move_only = Action::Activate { unit: 4, to: dest, effect: Effect::Wait };
+    let move_only = Action::Activate {
+        unit: 4,
+        to: dest,
+        effect: Effect::Wait,
+    };
     assert!(game.legal_actions().contains(&move_only));
 
     let before = game.clone();
-    let charge = Action::Activate { unit: 4, to: dest, effect: Effect::Charge { target: 6 } };
+    let charge = Action::Activate {
+        unit: 4,
+        to: dest,
+        effect: Effect::Charge { target: 6 },
+    };
     assert_eq!(game.apply_action(charge), Err(GameError::IllegalAction));
     assert_eq!(game, before);
     assert!(!game.units[4].special_used);
@@ -40,10 +48,17 @@ fn legal_move_with_blocked_charge_is_refused() {
 /// puis la demande avec la nouvelle révision est acceptée.
 #[tokio::test]
 async fn old_revision_is_refused_after_reset() {
-    let ai = Controller::Ai { difficulty: Difficulty::Recruit, parallel: false };
+    let ai = Controller::Ai {
+        difficulty: Difficulty::Recruit,
+        parallel: false,
+    };
     let peoples = [People::Romans, People::Greeks];
     let shared = Shared::new(Game::new(1, peoples, [ai, Controller::Human]));
-    shared.session.lock().await.replace(Game::new(2, peoples, [ai, Controller::Human]));
+    shared
+        .session
+        .lock()
+        .await
+        .replace(Game::new(2, peoples, [ai, Controller::Human]));
 
     assert!(shared.ai_turn(0).await.is_err());
     {

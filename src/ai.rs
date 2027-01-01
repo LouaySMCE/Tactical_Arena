@@ -269,7 +269,6 @@ pub fn strategy(game: &Game) -> Option<Box<dyn Strategy>> {
     }
 }
 
-
 // 4.3) comparaison des évaluations
 /// Coup choisi à la racine avec une évaluation au choix.
 /// Même recherche et même départage que `search_report`, en séquentiel.
