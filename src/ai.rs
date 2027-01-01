@@ -268,3 +268,21 @@ pub fn strategy(game: &Game) -> Option<Box<dyn Strategy>> {
         }
     }
 }
+
+
+// 4.3) comparaison des évaluations
+/// Coup choisi à la racine avec une évaluation au choix.
+/// Même recherche et même départage que `search_report`, en séquentiel.
+pub fn best_action_with(game: &Game, depth: u8, evaluation: Evaluation) -> Option<Action> {
+    let actions = game.legal_actions();
+    if actions.is_empty() || depth == 0 {
+        return None;
+    }
+    let mut scores = Vec::new();
+    for &action in &actions {
+        let next = game.simulated(action);
+        let score = alpha_beta_with(&next, depth - 1, game.turn, i32::MIN, i32::MAX, evaluation);
+        scores.push(score);
+    }
+    select(actions, scores)
+}
