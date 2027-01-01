@@ -54,7 +54,7 @@ impl Kind {
         match self {
             Self::Soldier => "Soldat",
             Self::Archer => "Archer",
-            Self::Cavalry => "Cavalry",
+            Self::Cavalry => "Cavalier",
         }
     }
     pub fn base(self) -> Stats {

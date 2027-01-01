@@ -62,7 +62,10 @@ fn soldier_guards_against_the_charge() {
     let mut game = board(&[(2, 0, 0), (0, 7, 0), (10, 4, 4), (6, 7, 7)]);
     game.units[2].special_used = true;
     assert_eq!(chosen_effect(&game, 2, evaluate), Some(Effect::Guard));
-    assert_eq!(chosen_effect(&game, 2, evaluate_material), Some(Effect::Guard));
+    assert_eq!(
+        chosen_effect(&game, 2, evaluate_material),
+        Some(Effect::Guard)
+    );
 }
 
 /// Cavalier bloqué : un mur de rochers le sépare du soldat rouge
@@ -75,7 +78,10 @@ fn threat_estimate_ignores_rocks() {
         row[1] = Tile::Rock;
     }
     for action in blocked.legal_actions() {
-        if let Action::Activate { unit: 4, effect, .. } = action {
+        if let Action::Activate {
+            unit: 4, effect, ..
+        } = action
+        {
             assert_eq!(effect, Effect::Wait);
         }
     }
